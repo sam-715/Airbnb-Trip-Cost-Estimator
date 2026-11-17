@@ -48,8 +48,9 @@ export default function App() {
         <div className="listing" key={listing._id || index}>
           <h3>{listing.name || 'Airbnb Listing'}</h3>
           <p>
-            City: {listing.city || 'N/A'} | Price: {listing.price ?? 'N/A'}
-          </p>
+  Location: {listing.location || 'N/A'} |
+  Nightly Rate: ${listing.nightlyRate ?? 'N/A'}
+         </p>
         </div>
       ))}
     </main>
