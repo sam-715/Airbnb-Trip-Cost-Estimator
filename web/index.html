@@ -1,8 +1,9 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Airbnb Trip Cost Estimator</title>
   <style>
     body {
@@ -26,56 +27,7 @@
   </style>
 </head>
 <body>
-
-  <h1>Airbnb Trip Cost Estimator</h1>
-  <p>Available Airbnb listings from our database:</p>
-
-  <div id="listings">Loading listings...</div>
-
-  <script>
-    async function loadListings() {
-      const container = document.getElementById('listings');
-
-      try {
-        const response = await fetch('/api/listings');
-
-        if (!response.ok) {
-          throw new Error('Failed to retrieve listings');
-        }
-
-        const listings = await response.json();
-
-        container.textContent = '';
-
-        if (listings.length === 0) {
-          container.textContent = 'No listings found.';
-          return;
-        }
-
-        listings.forEach(listing => {
-          const card = document.createElement('div');
-          card.className = 'listing';
-
-          const title = document.createElement('h3');
-          title.textContent = listing.name || 'Airbnb Listing';
-
-          const details = document.createElement('p');
-          details.textContent =
-            'City: ' + (listing.city || 'N/A') +
-            ' | Price: ' + (listing.price || 'N/A');
-
-          card.append(title, details);
-          container.appendChild(card);
-        });
-
-      } catch (error) {
-        container.textContent = 'Error loading listings.';
-        console.error(error);
-      }
-    }
-
-    loadListings();
-  </script>
-
+  <div id="root"></div>
+  <script type="module" src="/src/main.jsx"></script>
 </body>
 </html>
