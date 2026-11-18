@@ -177,13 +177,16 @@ async function startServer() {
         });
       }
 
-      const costs = dailyCosts[listing.location.toLowerCase()];
+      const location = listing.location.toLowerCase().trim();
 
-      if (!costs) {
-        return res.status(422).json({
-          error: 'Daily cost data is unavailable for this city'
-        });
-      }
+      const city = location.split(',')[0].trim();
+
+      const costs = dailyCosts[city] || {
+         food: 45,
+          transport: 20
+      };
+
+      console.log(`Using daily costs for ${listing.location}:`, costs);
 
       const lodging = listing.nightlyRate * nights;
       const cleaning = listing.cleaningFee;
