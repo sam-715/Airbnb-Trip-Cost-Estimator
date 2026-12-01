@@ -19,30 +19,40 @@ const client = new MongoClient(process.env.MONGO_URL, {
 
 const round = n => Math.round(n * 100) / 100;
 
-// Demo daily expenses per guest, in USD.
+// Estimated daily expenses per guest in USD.
 const dailyCosts = {
-  philadelphia: { food: 40, transport: 15 },
   'new york': { food: 55, transport: 25 },
-  miami: { food: 50, transport: 20 },
   'los angeles': { food: 50, transport: 25 },
-  chicago: { food: 45, transport: 20 }
+  'san francisco': { food: 60, transport: 25 },
+  'seattle': { food: 50, transport: 20 },
+  'chicago': { food: 45, transport: 20 },
+  'washington': { food: 50, transport: 20 },
+  'boston': { food: 50, transport: 20 },
+  'denver': { food: 45, transport: 15 }
 };
 
 function normalizeListing(doc) {
-  const city = doc.city || doc.location || 'Unknown';
   const nightlyRate = Number(
     doc.nightlyRate ?? doc.nightlyPrice ?? doc.price
   );
 
   return {
     id: String(doc._id),
+    listingId: doc.listingId,
     name: doc.name || 'Airbnb Listing',
-    location: city,
+    location: doc.location || doc.city || 'Unknown',
     nightlyRate,
     cleaningFee: Number(doc.cleaningFee ?? 45),
-    serviceFeeRate: Number(doc.serviceFeeRate ?? 0.12),
+    serviceFee: Number(doc.serviceFee ?? 40),
     taxRate: Number(doc.taxRate ?? 0.08),
-    maxGuests: Number(doc.maxGuests ?? 4)
+    maxGuests: Number(doc.maxGuests ?? 4),
+    source: doc.source || 'Sample Data',
+    sourceListingId: doc.sourceListingId || null,
+    dataCollected: doc.dataCollected || null,
+    feesEstimated: doc.feesEstimated ?? true,
+    listingUrl: doc.sourceListingId
+      ? `https://www.airbnb.com/rooms/${doc.sourceListingId}`
+      : null
   };
 }
 
@@ -85,19 +95,80 @@ async function startServer() {
     res.json({ status: 'ok', database: 'connected' });
   });
 
+  
+  app.get('/api/destinations', async (req, res) => {
+    try {
+      const destinations = await db.collection('listings')
+        .aggregate([
+          {
+            $match: {
+              source: 'Inside Airbnb'
+            }
+          },
+          {
+            $group: {
+              _id: '$location',
+              total: { $sum: 1 }
+            }
+          },
+          {
+            $sort: { _id: 1 }
+          }
+        ])
+        .toArray();
+
+      res.json(destinations.map(item => ({
+        location: item._id,
+        total: item.total
+      })));
+
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({
+        error: 'Unable to grab destinations'
+      });
+    }
+  });
+
+
+  
   app.get('/api/listings', async (req, res) => {
     try {
+      const city = String(req.query.city || '').trim();
+      const guests = Number(req.query.guests || 1);
+
+      if (!Number.isInteger(guests) || guests < 1) {
+        return res.status(400).json({
+          error: 'Invalid number of guests'
+        });
+      }
+
+      const filter = {
+        source: 'Inside Airbnb',
+        nightlyRate: { $gt: 0 },
+        maxGuests: { $gte: guests }
+      };
+
+      if (city) {
+        filter.location = city;
+      }
+
       const docs = await db.collection('listings')
-        .find({})
-        .limit(100)
+        .find(filter)
+        .sort({ nightlyRate: 1 })
+        .limit(1000)
         .toArray();
 
       res.json(docs.map(normalizeListing));
+
     } catch (error) {
       console.error(error);
-      res.status(500).json({ error: 'Database error' });
+      res.status(500).json({
+        error: 'Unable to retrieve listings'
+      });
     }
   });
+
 
   app.get('/api/estimate', async (req, res) => {
     try {
@@ -154,7 +225,10 @@ async function startServer() {
       }
 
       const doc = await db.collection('listings')
-        .findOne({ _id: new ObjectId(listingId) });
+          .findOne({
+            _id: new ObjectId(listingId),
+            source: 'Inside Airbnb'
+          });
 
       if (!doc) {
         return res.status(404).json({
@@ -190,7 +264,7 @@ async function startServer() {
 
       const lodging = listing.nightlyRate * nights;
       const cleaning = listing.cleaningFee;
-      const service = lodging * listing.serviceFeeRate;
+      const service = listing.serviceFee;
       const taxes = (lodging + cleaning + service) * listing.taxRate;
       const food = costs.food * guests * nights;
       const transport = costs.transport * guests * nights;
@@ -218,7 +292,14 @@ async function startServer() {
         },
         total: convert(totalUSD),
         perGuest: convert(totalUSD / guests),
-        disclaimer: 'Sample prices, fees, and daily expenses. Not an Airbnb booking quote.'
+        source: listing.source,
+        dataCollected: listing.dataCollected,
+        listingUrl: listing.listingUrl,
+        feesEstimated: listing.feesEstimated,
+        disclaimer:
+          'Nightly rates are based on Inside Airbnb data. ' +
+          'Cleaning fees, service fees, taxes, food and transportation ' +
+          'are estimates. Prices and availability are not guaranteed.'
       });
 
     } catch (error) {
