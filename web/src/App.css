@@ -307,3 +307,34 @@ footer {
 .travel-source-item a:hover {
   text-decoration: underline;
 }
+
+#root {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+}
+
+main {
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 32px 40px;
+}
+
+header {
+  width: 100%;
+}
+
+footer {
+  width: 100%;
+  text-align: center;
+  padding: 24px;
+}
+
+@media (max-width: 768px) {
+  main {
+    padding: 20px 16px;
+  }
+}
