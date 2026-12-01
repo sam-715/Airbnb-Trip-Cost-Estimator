@@ -338,3 +338,61 @@ footer {
     padding: 20px 16px;
   }
 }
+
+
+/* Desktop layout fix */
+
+html,
+body {
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  display: block !important;
+  place-items: unset !important;
+}
+
+#root {
+  display: block !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+#root > div {
+  width: 100%;
+  max-width: none;
+  margin: 0 auto;
+}
+
+.app {
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+}
+
+main {
+  width: 100%;
+  max-width: 1300px;
+  margin: 0 auto;
+  padding: 40px;
+}
+
+header {
+  width: 100%;
+}
+
+footer {
+  width: 100%;
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  main {
+    padding: 20px 16px;
+  }
+}
