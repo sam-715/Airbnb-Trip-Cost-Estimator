@@ -19,17 +19,102 @@ const client = new MongoClient(process.env.MONGO_URL, {
 
 const round = n => Math.round(n * 100) / 100;
 
-// Estimated daily expenses per guest in USD.
 const dailyCosts = {
-  'new york': { food: 55, transport: 25 },
-  'los angeles': { food: 50, transport: 25 },
-  'san francisco': { food: 60, transport: 25 },
-  'seattle': { food: 50, transport: 20 },
-  'chicago': { food: 45, transport: 20 },
-  'washington': { food: 50, transport: 20 },
-  'boston': { food: 50, transport: 20 },
-  'denver': { food: 45, transport: 15 }
+  'new york': {
+    food: 87,
+    transport: 12,
+    foodVerified: true,
+    transportVerified: true,
+    transportProvider: 'MTA',
+    transportType: '4 subway or local bus rides',
+    transportSource: 'https://www.mta.info/fares'
+  },
+
+  'chicago': {
+    food: 87,
+    transport: 5,
+    foodVerified: true,
+    transportVerified: false,
+    transportProvider: 'CTA',
+    transportType: '1-day transit pass',
+    transportSource: 'https://www.transitchicago.com/fares/'
+  },
+
+  'seattle': {
+    food: 87,
+    transport: 6,
+    foodVerified: true,
+    transportVerified: true,
+    transportProvider: 'King County Metro',
+    transportType: 'Bus day pass',
+    transportSource:
+      'https://kingcounty.gov/en/dept/metro/fares-and-payment/ways-to-pay/transit-go-ticket'
+  },
+
+  'san francisco': {
+    food: 87,
+    transport: 5.70,
+    foodVerified: false,
+    transportVerified: true,
+    transportProvider: 'SFMTA',
+    transportType: 'Muni day pass',
+    transportSource:
+      'https://www.sfmta.com/getting-around/muni/fares'
+  },
+
+  'denver': {
+    food: 87,
+    transport: 5.50,
+    foodVerified: true,
+    transportVerified: true,
+    transportProvider: 'RTD',
+    transportType: 'Local day pass',
+    transportSource:
+      'https://www.rtd-denver.com/fares-passes/fares'
+  },
+
+  'boston': {
+    food: 87,
+    transport: 9.60,
+    foodVerified: true,
+    transportVerified: false,
+    transportProvider: 'MBTA',
+    transportType: '4 subway rides',
+    transportSource:
+      'https://www.mbta.com/fares/subway-fares'
+  },
+
+  'los angeles': {
+    food: 87,
+    transport: 5,
+    foodVerified: false,
+    transportVerified: true,
+    transportProvider: 'LA Metro',
+    transportType: 'Daily fare cap',
+    transportSource:
+      'https://www.metro.net/fares/fare-capping/'
+  },
+
+  'washington': {
+    food: 87,
+    transport: 9,
+    foodVerified: false,
+    transportVerified: true,
+    transportProvider: 'WMATA',
+    transportType: '4 regular Metrobus rides',
+    transportSource:
+      'https://www.wmata.com/pay.html'
+  }
 };
+
+const foodSource = {
+  provider: 'U.S. General Services Administration',
+  type: 'FY 2027 meal budgeting benchmark',
+  url: 'https://www.gsa.gov/travel/plan-book/per-diem-rates',
+  effectiveFrom: '2026-10-01',
+  effectiveUntil: '2027-09-30'
+};
+
 
 function normalizeListing(doc) {
   const nightlyRate = Number(
@@ -252,13 +337,15 @@ async function startServer() {
       }
 
       const location = listing.location.toLowerCase().trim();
-
       const city = location.split(',')[0].trim();
 
-      const costs = dailyCosts[city] || {
-         food: 45,
-          transport: 20
-      };
+      const costs = dailyCosts[city];
+
+      if (!costs) {
+        return res.status(422).json({
+          error: 'Travel cost data is unavailable for this city'
+        });
+      }
 
       console.log(`Using daily costs for ${listing.location}:`, costs);
 
@@ -266,8 +353,12 @@ async function startServer() {
       const cleaning = listing.cleaningFee;
       const service = listing.serviceFee;
       const taxes = (lodging + cleaning + service) * listing.taxRate;
-      const food = costs.food * guests * nights;
-      const transport = costs.transport * guests * nights;
+      const travelDays = nights + 1;
+      // Full meal budget on days between arrival and departure.
+      // 75% of the meal-only budget on arrival and departure.
+      const food = costs.food * guests * (nights + 0.5);
+      // One daily transit budget per guest per travel day.
+      const transport = costs.transport * guests * travelDays;
 
       const totalUSD =
         lodging + cleaning + service + taxes + food + transport;
@@ -296,10 +387,34 @@ async function startServer() {
         dataCollected: listing.dataCollected,
         listingUrl: listing.listingUrl,
         feesEstimated: listing.feesEstimated,
+        travelDays,
+        travelCosts: {
+          foodPerDayUSD: costs.food,
+          transportationPerDayUSD: costs.transport,
+
+          food: {
+            provider: foodSource.provider,
+            type: foodSource.type,
+            url: foodSource.url,
+            verified: costs.foodVerified,
+            effectiveFrom: foodSource.effectiveFrom,
+            effectiveUntil: foodSource.effectiveUntil
+          },
+
+          transportation: {
+            provider: costs.transportProvider,
+            type: costs.transportType,
+            url: costs.transportSource,
+            verified: costs.transportVerified
+          }
+        },
         disclaimer:
-          'Nightly rates are based on Inside Airbnb data. ' +
-          'Cleaning fees, service fees, taxes, food and transportation ' +
-          'are estimates. Prices and availability are not guaranteed.'
+          'Accommodation prices are based on Inside Airbnb data. ' +
+          'Food uses GSA-based budgeting benchmarks. ' +
+          'Transportation is based on local public transit fares. ' +
+          'Some expense rates are provisional. ' +
+          'Cleaning fees, service fees and taxes are estimated. ' +
+          'Actual prices and availability may vary.'
       });
 
     } catch (error) {

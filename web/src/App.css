@@ -191,3 +191,119 @@ footer {
     display: none;
   }
 }
+
+.listing-count {
+  font-size: 13px;
+  color: #717171;
+  margin: 10px 0;
+}
+
+.property-summary {
+  background: #fff;
+  border: 1px solid #e5e5e5;
+  border-radius: 14px;
+  padding: 22px;
+  margin-top: 20px;
+  gap: 10px;
+}
+
+.property-summary h3 {
+  margin: 5px 0;
+  font-size: 21px;
+  line-height: 1.4;
+}
+
+.source-badge {
+  align-self: flex-start;
+  background: #e8f5ec;
+  color: #18743a;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.property-price {
+  font-size: 30px;
+  font-weight: 700;
+  color: #222;
+  margin: 8px 0;
+}
+
+.property-price small {
+  font-size: 14px;
+  font-weight: normal;
+  color: #717171;
+}
+
+.property-fees {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid #eee;
+  border-bottom: 1px solid #eee;
+  padding: 15px 0;
+  margin: 8px 0;
+  font-size: 13px;
+}
+
+.property-summary a {
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+  margin: 8px 0;
+}
+
+.property-summary a:hover {
+  text-decoration: underline;
+}
+
+.property-summary small {
+  color: #717171;
+  line-height: 1.5;
+}
+.travel-sources {
+  margin-top: 25px;
+  padding: 18px;
+  background: #f7f7f7;
+  border: 1px solid #e5e5e5;
+  border-radius: 12px;
+}
+
+.travel-sources h3 {
+  margin: 0 0 15px;
+  font-size: 16px;
+}
+
+.travel-source-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 14px 0;
+}
+
+.travel-source-item + .travel-source-item {
+  border-top: 1px solid #ddd;
+}
+
+.travel-source-item p {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.travel-source-item small {
+  color: #717171;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.travel-source-item a {
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.travel-source-item a:hover {
+  text-decoration: underline;
+}

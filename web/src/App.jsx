@@ -12,36 +12,88 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [calculating, setCalculating] = useState(false);
   const [error, setError] = useState('');
+  const [destinations, setDestinations] = useState([]);
+  const [city, setCity] = useState('');
 
-  useEffect(() => {
-    async function loadListings() {
-      try {
-        const response = await fetch('/api/listings');
+  
+useEffect(() => {
+  async function loadDestinations() {
+    try {
+      const response = await fetch('/api/destinations');
+      const data = await response.json();
 
-        if (!response.ok) {
-          throw new Error('Failed to retrieve listings');
-        }
+      if (!response.ok) {
+        throw new Error('Unable to load destinations');
+      }
 
-        const data = await response.json();
+      setDestinations(data);
 
-        if (!Array.isArray(data)) {
-          throw new Error('Invalid listings response');
-        }
+      if (data.length > 0) {
+        setCity(data[0].location);
+      } else {
+        setLoading(false);
+      }
 
+    } catch (error) {
+      setError(error.message);
+      setLoading(false);
+    }
+  }
+
+  loadDestinations();
+}, []);
+
+useEffect(() => {
+  if (!city) return;
+
+  const controller = new AbortController();
+
+  async function loadListings() {
+    setLoading(true);
+    setError('');
+    setEstimate(null);
+    setListings([]);
+    setSelectedId('');
+
+    try {
+      const params = new URLSearchParams({
+        city,
+        guests: String(guests)
+      });
+
+      const response = await fetch(
+        `/api/listings?${params}`,
+        { signal: controller.signal }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Unable to load listings');
+      }
+
+      if (!controller.signal.aborted) {
         setListings(data);
+        setSelectedId(data[0]?.id || '');
+      }
 
-        if (data.length > 0) {
-          setSelectedId(data[0].id);
-        }
-      } catch (err) {
-        setError(err.message);
-      } finally {
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setError(error.message);
+      }
+    } finally {
+      if (!controller.signal.aborted) {
         setLoading(false);
       }
     }
+  }
 
-    loadListings();
-  }, []);
+  loadListings();
+
+  return () => controller.abort();
+
+}, [city, guests]);
+
 
   const selected = listings.find(
     listing => listing.id === selectedId
@@ -111,6 +163,29 @@ export default function App() {
             )}
 
             <form onSubmit={calculateTrip}>
+              <label htmlFor="city">Destination</label>
+              <select
+                id="city"
+                value={city}
+                onChange={e => {
+                  setCity(e.target.value);
+                  setEstimate(null);
+                }}
+                required
+              >
+                {destinations.map(destination => (
+                  <option
+                    key={destination.location}
+                    value={destination.location}
+                  >
+                    {destination.location} ({destination.total} listings)
+                  </option>
+                ))}
+              </select>
+
+              <p className="listing-count">
+                {listings.length} matching properties
+              </p>         
               <label htmlFor="property">Select a property</label>
               <select
                 id="property"
@@ -123,20 +198,71 @@ export default function App() {
               >
                 {listings.map(listing => (
                   <option key={listing.id} value={listing.id}>
-                    {listing.name} — {listing.location}
+                    {listing.name} — ${listing.nightlyRate.toFixed(2)}/night
                   </option>
                 ))}
               </select>
 
-              {selected && (
-                <div className="property-summary">
-                  <strong>{selected.name}</strong>
-                  <span>
-                    {selected.location} · ${selected.nightlyRate}/night
-                  </span>
-                  <span>Up to {selected.maxGuests} guests</span>
+              
+            {selected && (
+              <div className="property-summary">
+
+                <span className="source-badge">
+                  Real Airbnb listing data
+                </span>
+
+                <h3>{selected.name}</h3>
+
+                <span>{selected.location}</span>
+
+                <div className="property-price">
+                  ${selected.nightlyRate.toFixed(2)}
+                  <small> / night</small>
                 </div>
-              )}
+
+                <span>Accommodates up to {selected.maxGuests} guests</span>
+
+                <div className="property-fees">
+                  <span>
+                    Estimated cleaning fee:
+                    ${selected.cleaningFee.toFixed(2)}
+                  </span>
+
+                  <span>
+                    Estimated service fee:
+                    ${selected.serviceFee.toFixed(2)}
+                  </span>
+
+                  <span>
+                    Estimated tax: {(selected.taxRate * 100).toFixed(1)}%
+                  </span>
+                </div>
+
+                {selected.listingUrl && (
+                  <a
+                    href={selected.listingUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View original Airbnb listing ↗
+                  </a>
+                )}
+
+                <small>
+                  Source: {selected.source}
+                </small>
+
+                <small>
+                  Data collected: {selected.dataCollected || 'Unknown'}
+                </small>
+
+                <small>
+                  Snapshot pricing. Availability is not confirmed.
+                </small>
+
+              </div>
+            )}
+
 
               <div className="form-row">
                 <div>
@@ -145,7 +271,10 @@ export default function App() {
                     id="checkin"
                     type="date"
                     value={checkIn}
-                    onChange={e => setCheckIn(e.target.value)}
+                    onChange={e => {
+                      setCheckIn(e.target.value);
+                      setEstimate(null);
+                    }}
                     required
                   />
                 </div>
@@ -156,7 +285,10 @@ export default function App() {
                     id="checkout"
                     type="date"
                     value={checkOut}
-                    onChange={e => setCheckOut(e.target.value)}
+                    onChange={e => {
+                      setCheckOut(e.target.value);
+                      setEstimate(null);
+                    }}
                     required
                   />
                 </div>
@@ -169,7 +301,6 @@ export default function App() {
                     id="guests"
                     type="number"
                     min="1"
-                    max={selected?.maxGuests || 4}
                     value={guests}
                     onChange={e => setGuests(Number(e.target.value))}
                     required
@@ -181,7 +312,10 @@ export default function App() {
                   <select
                     id="currency"
                     value={currency}
-                    onChange={e => setCurrency(e.target.value)}
+                    onChange={e => {
+                      setCurrency(e.target.value);
+                      setEstimate(null);
+                    }}
                   >
                     <option value="USD">USD</option>
                     <option value="EUR">EUR</option>
@@ -193,7 +327,7 @@ export default function App() {
 
               <button
                 type="submit"
-                disabled={calculating || !selectedId}
+                disabled={calculating || loading || !selectedId}
               >
                 {calculating ? 'Calculating...' : 'Calculate Trip Cost'}
               </button>
@@ -241,6 +375,75 @@ export default function App() {
                   <strong>{formatMoney(estimate.perGuest)}</strong>
                 </div>
 
+
+                {estimate.travelCosts && (
+                  <div className="travel-sources">
+
+                    <h3>How we estimate travel expenses</h3>
+
+                    <div className="travel-source-item">
+                      <strong>Food</strong>
+
+                      <p>
+                        ${estimate.travelCosts.foodPerDayUSD.toFixed(2)}
+                        {' USD per guest per full day'}
+                      </p>
+
+                      <small>
+                        GSA FY 2027 meal budgeting benchmark.
+                        Arrival and departure days use 75% of
+                        the daily meal budget.
+                      </small>
+
+                      {!estimate.travelCosts.food.verified && (
+                        <small>Provisional rate</small>
+                      )}
+
+                      <a
+                        href={estimate.travelCosts.food.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        View food cost source ↗
+                      </a>
+                    </div>
+
+                    <div className="travel-source-item">
+                      <strong>Transportation</strong>
+
+                      <p>
+                        ${estimate.travelCosts.transportationPerDayUSD.toFixed(2)}
+                        {' USD per guest per day'}
+                      </p>
+
+                      <small>
+                        {estimate.travelCosts.transportation.provider}
+                        {' — '}
+                        {estimate.travelCosts.transportation.type}
+                      </small>
+
+                      <small>
+                        Based on {estimate.travelDays} travel days.
+                        Airport transfers, taxis and rideshares excluded.
+                      </small>
+
+                      {!estimate.travelCosts.transportation.verified && (
+                        <small>Provisional fare</small>
+                      )}
+
+                      <a
+                        href={estimate.travelCosts.transportation.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        View transportation fare source ↗
+                      </a>
+                    </div>
+
+                  </div>
+                )}
+
+
                 <p className="note">{estimate.disclaimer}</p>
 
                 <a
@@ -264,8 +467,16 @@ export default function App() {
           </section>
         </div>
 
-        <footer>
-          TCE Airbnb · Sample estimates
+       <footer>
+          TCE Airbnb ·{' '}
+          <a
+            href="https://insideairbnb.com/get-the-data/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Listing data provided by Inside Airbnb
+          </a>
+          {' '}· CC BY 4.0
         </footer>
       </main>
     </div>
