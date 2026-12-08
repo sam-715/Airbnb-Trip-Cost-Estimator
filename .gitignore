@@ -7,11 +7,16 @@
 *.pfx
 *.cert
 *.crt
+*.csr
+*.der
 .env
 .env.*
 !.env.example
 secrets.json
 credentials.json
+*.pub
+id_rsa
+id_ed25519
 
 # ---------------------------------------------
 # Node / JavaScript / TypeScript
@@ -78,6 +83,11 @@ $RECYCLE.BIN/
 *.swp
 *.swo
 *~
+
+# ---------------------------------------------
+# Internal, non-public documentation
+# ---------------------------------------------
+docs/SECURITY-REMEDIATION.md
 
 # ---------------------------------------------
 # Misc

@@ -1,0 +1,19 @@
+# Local MongoDB for development and demonstration only.
+# Do not use these credentials or settings for anything other than local work.
+services:
+  mongo:
+    image: mongo:7.0
+    container_name: airbnb-tce-mongo
+    restart: unless-stopped
+    ports:
+      # Bind to localhost only so the database is not exposed on the network.
+      - "127.0.0.1:27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: appuser
+      MONGO_INITDB_ROOT_PASSWORD: localdevpassword
+      MONGO_INITDB_DATABASE: airbnb
+    volumes:
+      - mongo_data:/data/db
+
+volumes:
+  mongo_data:

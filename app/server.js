@@ -1,146 +1,47 @@
 const path = require('path');
-require('dotenv').config({
-  path: path.join(__dirname, '../.env')
-});
+
+// Load environment variables.
+//
+// Precedence and isolation rules:
+//   1. Under test (NODE_ENV=test), do not read any .env file. Tests supply
+//      their own configuration, so importing this module never pulls in a
+//      developer's .env (which may hold production/AWS credentials).
+//   2. If MONGO_URL is already present in the environment, the configuration
+//      was supplied by the caller (for example `npm run demo`, which passes
+//      --env-file=.env.demo, or CI). In that case we also do NOT read a .env
+//      file, so demo mode can never fall back to a default .env.
+//   3. Otherwise, load the file named by ENV_FILE (default: .env).
+if (process.env.NODE_ENV !== 'test' && !process.env.MONGO_URL) {
+  const envFile = process.env.ENV_FILE || '.env';
+  require('dotenv').config({
+    path: path.join(__dirname, '..', envFile)
+  });
+}
 
 const express = require('express');
 const { MongoClient, ObjectId } = require('mongodb');
 
-const app = express();
+const {
+  foodSource,
+  dailyCosts,
+  normalizeListing,
+  cityKey,
+  validateDateRange,
+  calculateEstimate
+} = require('./lib/calc');
+
+const { isLocalHost, parseHost } = require('./lib/host');
+
 const PORT = process.env.PORT || 3000;
 
-if (!process.env.MONGO_URL) {
-  throw new Error('MONGO_URL is missing from .env');
-}
+// Demo mode. When DEMO_MODE=true the app reads fictional "Demo Data" listings
+// instead of "Inside Airbnb" snapshots. When unset or false, behavior is
+// unchanged from the original project.
+const DEMO_MODE = process.env.DEMO_MODE === 'true';
 
-const client = new MongoClient(process.env.MONGO_URL, {
-  serverSelectionTimeoutMS: 5000
-});
+const SUPPORTED_CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD'];
 
-const round = n => Math.round(n * 100) / 100;
-
-const dailyCosts = {
-  'new york': {
-    food: 87,
-    transport: 12,
-    foodVerified: true,
-    transportVerified: true,
-    transportProvider: 'MTA',
-    transportType: '4 subway or local bus rides',
-    transportSource: 'https://www.mta.info/fares'
-  },
-
-  'chicago': {
-    food: 87,
-    transport: 5,
-    foodVerified: true,
-    transportVerified: false,
-    transportProvider: 'CTA',
-    transportType: '1-day transit pass',
-    transportSource: 'https://www.transitchicago.com/fares/'
-  },
-
-  'seattle': {
-    food: 87,
-    transport: 6,
-    foodVerified: true,
-    transportVerified: true,
-    transportProvider: 'King County Metro',
-    transportType: 'Bus day pass',
-    transportSource:
-      'https://kingcounty.gov/en/dept/metro/fares-and-payment/ways-to-pay/transit-go-ticket'
-  },
-
-  'san francisco': {
-    food: 87,
-    transport: 5.70,
-    foodVerified: false,
-    transportVerified: true,
-    transportProvider: 'SFMTA',
-    transportType: 'Muni day pass',
-    transportSource:
-      'https://www.sfmta.com/getting-around/muni/fares'
-  },
-
-  'denver': {
-    food: 87,
-    transport: 5.50,
-    foodVerified: true,
-    transportVerified: true,
-    transportProvider: 'RTD',
-    transportType: 'Local day pass',
-    transportSource:
-      'https://www.rtd-denver.com/fares-passes/fares'
-  },
-
-  'boston': {
-    food: 87,
-    transport: 9.60,
-    foodVerified: true,
-    transportVerified: false,
-    transportProvider: 'MBTA',
-    transportType: '4 subway rides',
-    transportSource:
-      'https://www.mbta.com/fares/subway-fares'
-  },
-
-  'los angeles': {
-    food: 87,
-    transport: 5,
-    foodVerified: false,
-    transportVerified: true,
-    transportProvider: 'LA Metro',
-    transportType: 'Daily fare cap',
-    transportSource:
-      'https://www.metro.net/fares/fare-capping/'
-  },
-
-  'washington': {
-    food: 87,
-    transport: 9,
-    foodVerified: false,
-    transportVerified: true,
-    transportProvider: 'WMATA',
-    transportType: '4 regular Metrobus rides',
-    transportSource:
-      'https://www.wmata.com/pay.html'
-  }
-};
-
-const foodSource = {
-  provider: 'U.S. General Services Administration',
-  type: 'FY 2027 meal budgeting benchmark',
-  url: 'https://www.gsa.gov/travel/plan-book/per-diem-rates',
-  effectiveFrom: '2026-10-01',
-  effectiveUntil: '2027-09-30'
-};
-
-
-function normalizeListing(doc) {
-  const nightlyRate = Number(
-    doc.nightlyRate ?? doc.nightlyPrice ?? doc.price
-  );
-
-  return {
-    id: String(doc._id),
-    listingId: doc.listingId,
-    name: doc.name || 'Airbnb Listing',
-    location: doc.location || doc.city || 'Unknown',
-    nightlyRate,
-    cleaningFee: Number(doc.cleaningFee ?? 45),
-    serviceFee: Number(doc.serviceFee ?? 40),
-    taxRate: Number(doc.taxRate ?? 0.08),
-    maxGuests: Number(doc.maxGuests ?? 4),
-    source: doc.source || 'Sample Data',
-    sourceListingId: doc.sourceListingId || null,
-    dataCollected: doc.dataCollected || null,
-    feesEstimated: doc.feesEstimated ?? true,
-    listingUrl: doc.sourceListingId
-      ? `https://www.airbnb.com/rooms/${doc.sourceListingId}`
-      : null
-  };
-}
-
+// Fetch a live USD -> currency exchange rate from the Frankfurter API.
 async function exchangeRate(currency) {
   if (currency === 'USD') return 1;
 
@@ -168,37 +69,27 @@ async function exchangeRate(currency) {
   }
 }
 
-async function startServer() {
-  await client.connect();
-
-  const db = client.db('airbnb');
-  await db.command({ ping: 1 });
-
-  console.log('Connected to MongoDB!');
+/*
+ * Build the Express app against an already-connected database and an
+ * exchange-rate function. Keeping this separate from the connection logic lets
+ * integration tests run the real routes against an isolated database and a
+ * mocked rate function, with no network access.
+ */
+function createApp({ db, getRate = exchangeRate, demoMode = DEMO_MODE } = {}) {
+  const listingSource = demoMode ? 'Demo Data' : 'Inside Airbnb';
+  const app = express();
 
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', database: 'connected' });
   });
 
-  
   app.get('/api/destinations', async (req, res) => {
     try {
       const destinations = await db.collection('listings')
         .aggregate([
-          {
-            $match: {
-              source: 'Inside Airbnb'
-            }
-          },
-          {
-            $group: {
-              _id: '$location',
-              total: { $sum: 1 }
-            }
-          },
-          {
-            $sort: { _id: 1 }
-          }
+          { $match: { source: listingSource } },
+          { $group: { _id: '$location', total: { $sum: 1 } } },
+          { $sort: { _id: 1 } }
         ])
         .toArray();
 
@@ -206,30 +97,23 @@ async function startServer() {
         location: item._id,
         total: item.total
       })));
-
     } catch (error) {
       console.error(error);
-      res.status(500).json({
-        error: 'Unable to grab destinations'
-      });
+      res.status(500).json({ error: 'Unable to grab destinations' });
     }
   });
 
-
-  
   app.get('/api/listings', async (req, res) => {
     try {
       const city = String(req.query.city || '').trim();
       const guests = Number(req.query.guests || 1);
 
       if (!Number.isInteger(guests) || guests < 1) {
-        return res.status(400).json({
-          error: 'Invalid number of guests'
-        });
+        return res.status(400).json({ error: 'Invalid number of guests' });
       }
 
       const filter = {
-        source: 'Inside Airbnb',
+        source: listingSource,
         nightlyRate: { $gt: 0 },
         maxGuests: { $gte: guests }
       };
@@ -245,80 +129,50 @@ async function startServer() {
         .toArray();
 
       res.json(docs.map(normalizeListing));
-
     } catch (error) {
       console.error(error);
-      res.status(500).json({
-        error: 'Unable to retrieve listings'
-      });
+      res.status(500).json({ error: 'Unable to retrieve listings' });
     }
   });
-
 
   app.get('/api/estimate', async (req, res) => {
     try {
       const { listingId, checkIn, checkOut } = req.query;
       const guests = Number(req.query.guests);
-      const currency = String(req.query.currency || 'USD')
-        .toUpperCase();
+      const currency = String(req.query.currency || 'USD').toUpperCase();
 
       if (!ObjectId.isValid(listingId || '')) {
-        return res.status(400).json({
-          error: 'Invalid listing ID'
-        });
+        return res.status(400).json({ error: 'Invalid listing ID' });
       }
 
       if (!Number.isInteger(guests) || guests < 1) {
-        return res.status(400).json({
-          error: 'Enter a valid number of guests'
-        });
+        return res.status(400).json({ error: 'Enter a valid number of guests' });
       }
 
-      if (!['USD', 'EUR', 'GBP', 'CAD'].includes(currency)) {
-        return res.status(400).json({
-          error: 'Unsupported currency'
-        });
+      if (!SUPPORTED_CURRENCIES.includes(currency)) {
+        return res.status(400).json({ error: 'Unsupported currency' });
       }
 
-      const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+      const dateCheck = validateDateRange(checkIn, checkOut);
 
-      if (!datePattern.test(checkIn || '') ||
-          !datePattern.test(checkOut || '')) {
-        return res.status(400).json({
-          error: 'Enter valid dates'
-        });
+      if (!dateCheck.ok) {
+        const message = dateCheck.reason === 'format'
+          ? 'Enter valid dates'
+          : dateCheck.reason === 'calendar'
+            ? 'Invalid calendar dates'
+            : 'Select future dates for 1\u201330 nights';
+        return res.status(400).json({ error: message });
       }
 
-      const start = Date.parse(checkIn + 'T00:00:00Z');
-      const end = Date.parse(checkOut + 'T00:00:00Z');
+      const nights = dateCheck.nights;
 
-      if (!Number.isFinite(start) || !Number.isFinite(end) ||
-          new Date(start).toISOString().slice(0, 10) !== checkIn ||
-          new Date(end).toISOString().slice(0, 10) !== checkOut) {
-        return res.status(400).json({
-          error: 'Invalid calendar dates'
-        });
-      }
-
-      const nights = (end - start) / 86400000;
-      const today = new Date().toISOString().slice(0, 10);
-
-      if (checkIn < today || nights < 1 || nights > 30) {
-        return res.status(400).json({
-          error: 'Select future dates for 1–30 nights'
-        });
-      }
-
-      const doc = await db.collection('listings')
-          .findOne({
-            _id: new ObjectId(listingId),
-            source: 'Inside Airbnb'
-          });
+      const doc = await db.collection('listings').findOne({
+        _id: new ObjectId(listingId),
+        source: listingSource
+      });
 
       if (!doc) {
-        return res.status(404).json({
-          error: 'Listing not found'
-        });
+        return res.status(404).json({ error: 'Listing not found' });
       }
 
       const listing = normalizeListing(doc);
@@ -329,17 +183,13 @@ async function startServer() {
         });
       }
 
-      if (!Number.isFinite(listing.nightlyRate) ||
-          listing.nightlyRate < 0) {
+      if (!Number.isFinite(listing.nightlyRate) || listing.nightlyRate < 0) {
         return res.status(422).json({
           error: 'Listing has an invalid nightly rate'
         });
       }
 
-      const location = listing.location.toLowerCase().trim();
-      const city = location.split(',')[0].trim();
-
-      const costs = dailyCosts[city];
+      const costs = dailyCosts[cityKey(listing.location)];
 
       if (!costs) {
         return res.status(422).json({
@@ -347,24 +197,15 @@ async function startServer() {
         });
       }
 
-      console.log(`Using daily costs for ${listing.location}:`, costs);
+      const rate = await getRate(currency);
 
-      const lodging = listing.nightlyRate * nights;
-      const cleaning = listing.cleaningFee;
-      const service = listing.serviceFee;
-      const taxes = (lodging + cleaning + service) * listing.taxRate;
-      const travelDays = nights + 1;
-      // Full meal budget on days between arrival and departure.
-      // 75% of the meal-only budget on arrival and departure.
-      const food = costs.food * guests * (nights + 0.5);
-      // One daily transit budget per guest per travel day.
-      const transport = costs.transport * guests * travelDays;
-
-      const totalUSD =
-        lodging + cleaning + service + taxes + food + transport;
-
-      const rate = await exchangeRate(currency);
-      const convert = value => round(value * rate);
+      const { travelDays, breakdown, total, perGuest } = calculateEstimate({
+        listing,
+        nights,
+        guests,
+        costs,
+        rate
+      });
 
       res.json({
         listing: listing.name,
@@ -373,16 +214,9 @@ async function startServer() {
         guests,
         currency,
         exchangeRate: rate,
-        breakdown: {
-          lodging: convert(lodging),
-          cleaning: convert(cleaning),
-          service: convert(service),
-          taxes: convert(taxes),
-          food: convert(food),
-          transportation: convert(transport)
-        },
-        total: convert(totalUSD),
-        perGuest: convert(totalUSD / guests),
+        breakdown,
+        total,
+        perGuest,
         source: listing.source,
         dataCollected: listing.dataCollected,
         listingUrl: listing.listingUrl,
@@ -409,28 +243,67 @@ async function startServer() {
           }
         },
         disclaimer:
-          'Accommodation prices are based on Inside Airbnb data. ' +
+          (demoMode
+            ? 'Accommodation listings are fictional demo data, not real ' +
+              'listings or live prices. '
+            : 'Accommodation prices are based on Inside Airbnb data. ') +
           'Food uses GSA-based budgeting benchmarks. ' +
           'Transportation is based on local public transit fares. ' +
           'Some expense rates are provisional. ' +
           'Cleaning fees, service fees and taxes are estimated. ' +
           'Actual prices and availability may vary.'
       });
-
     } catch (error) {
       console.error(error);
-      res.status(503).json({
-        error: 'Unable to calculate estimate right now'
-      });
+      res.status(503).json({ error: 'Unable to calculate estimate right now' });
     }
   });
+
+  return app;
+}
+
+// Connect to MongoDB and start listening. Used when run directly.
+async function startServer() {
+  if (!process.env.MONGO_URL) {
+    throw new Error('MONGO_URL is missing from .env');
+  }
+
+  // In demo mode, refuse to connect to anything other than a local host, even
+  // if MONGO_URL was already set in the shell. This stops the demo from ever
+  // reaching a remote or AWS database. Non-demo startup is unaffected.
+  if (DEMO_MODE && !isLocalHost(process.env.MONGO_URL)) {
+    throw new Error(
+      `Demo mode refuses to connect to a non-local host ` +
+      `("${parseHost(process.env.MONGO_URL)}"). Point MONGO_URL at a local ` +
+      `MongoDB (see .env.demo) or disable DEMO_MODE.`
+    );
+  }
+
+  const client = new MongoClient(process.env.MONGO_URL, {
+    serverSelectionTimeoutMS: 5000
+  });
+
+  await client.connect();
+
+  const db = client.db('airbnb');
+  await db.command({ ping: 1 });
+
+  console.log('Connected to MongoDB!');
+
+  const app = createApp({ db });
 
   app.listen(PORT, () => {
     console.log(`App tier running on port ${PORT}`);
   });
 }
 
-startServer().catch(error => {
-  console.error('Startup failed:', error);
-  process.exit(1);
-});
+// Only auto-start when run as the entry point, so tests can import createApp
+// and exchangeRate without opening a database connection or a listener.
+if (require.main === module) {
+  startServer().catch(error => {
+    console.error('Startup failed:', error);
+    process.exit(1);
+  });
+}
+
+module.exports = { createApp, exchangeRate, startServer };

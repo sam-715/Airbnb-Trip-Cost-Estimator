@@ -1,10 +1,21 @@
 {
   "name": "airbnb-trip-cost-estimator",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Three-tier Airbnb trip cost estimator (React web tier, Express API tier, MongoDB database tier).",
+  "main": "app/server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node app/server.js",
+    "dev": "node --watch app/server.js",
+    "demo": "node --env-file=.env.demo --watch app/server.js",
+    "seed": "node db/seed.js",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "test": "node --test \"test/unit/**/*.test.js\" \"test/integration/**/*.test.js\"",
+    "test:unit": "node --test \"test/unit/**/*.test.js\"",
+    "test:integration": "node --test \"test/integration/**/*.test.js\"",
+    "web:dev": "npm --prefix web run dev",
+    "web:build": "npm --prefix web run build",
+    "web:install": "npm --prefix web install"
   },
   "repository": {
     "type": "git",

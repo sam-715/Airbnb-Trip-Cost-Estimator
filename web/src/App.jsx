@@ -99,6 +99,12 @@ useEffect(() => {
     listing => listing.id === selectedId
   );
 
+  // True when the backend is serving fictional demo listings rather than
+  // Inside Airbnb snapshots. Used to keep source labels accurate.
+  const usingDemoData =
+    listings.length > 0 &&
+    listings.every(listing => listing.source === 'Demo Data');
+
   const formatMoney = value =>
     new Intl.NumberFormat('en-US', {
       style: 'currency',
@@ -208,7 +214,9 @@ useEffect(() => {
               <div className="property-summary">
 
                 <span className="source-badge">
-                  Real Airbnb listing data
+                  {selected.source === 'Inside Airbnb'
+                    ? 'Inside Airbnb listing snapshot'
+                    : 'Demo data — fictional listing'}
                 </span>
 
                 <h3>{selected.name}</h3>
@@ -468,15 +476,32 @@ useEffect(() => {
         </div>
 
        <footer>
-          TCE Airbnb ·{' '}
-          <a
-            href="https://insideairbnb.com/get-the-data/"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Listing data provided by Inside Airbnb
-          </a>
-          {' '}· CC BY 4.0
+          {usingDemoData ? (
+            <>
+              TCE Airbnb · Showing fictional demo data for local
+              demonstration · Production listing data is provided by{' '}
+              <a
+                href="https://insideairbnb.com/get-the-data/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Inside Airbnb
+              </a>
+              {' '}· CC BY 4.0
+            </>
+          ) : (
+            <>
+              TCE Airbnb ·{' '}
+              <a
+                href="https://insideairbnb.com/get-the-data/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Listing data provided by Inside Airbnb
+              </a>
+              {' '}· CC BY 4.0
+            </>
+          )}
         </footer>
       </main>
     </div>
