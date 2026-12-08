@@ -5,12 +5,11 @@ Estimator.
 
 ## Contents
 
-- `screenshots/` — images and the demo link for the main README and portfolio.
-  The README expects the following assets here:
-  - `screenshots/aws-homepage.png` — original app homepage on the AWS deployment.
-  - `screenshots/aws-trip-estimate.png` — original trip estimate on AWS.
-  - `screenshots/demo-video.md` — link to the original demonstration video.
-  - `screenshots/local-demo.png` — optional local demo mode screenshot.
+- `screenshots/` — images for the main README and portfolio:
+  - `screenshots/aws-tce-homepage.png` — original app homepage on the AWS deployment.
+  - `screenshots/aws-tce-tripcost.png` — original trip cost estimate on AWS.
+  - `screenshots/demo-video.md` — the original demonstration video link (also
+    linked directly from the main README).
 
 ## Planned additions
 

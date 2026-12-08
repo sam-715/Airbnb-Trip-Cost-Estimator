@@ -43,22 +43,14 @@ just the nightly price.
 
 ## Screenshots and demo
 
-### Original AWS deployment
-
 The course project running on the three-tier AWS EC2 setup.
 
-![Original app homepage on AWS](docs/screenshots/aws-homepage.png)
+![Original app homepage on AWS](docs/screenshots/aws-tce-homepage.png)
 
-![Original trip estimate on AWS](docs/screenshots/aws-trip-estimate.png)
+![Original trip cost estimate on AWS](docs/screenshots/aws-tce-tripcost.png)
 
-A short video walkthrough of the original project is available here:
-[demonstration video](docs/screenshots/demo-video.md).
-
-### Local demo (optional)
-
-The same app running in local demo mode with the bundled sample data.
-
-![Local demo trip estimate](docs/screenshots/local-demo.png)
+Video walkthrough of the original project:
+**https://youtu.be/w2pY207sz4o**
 
 ## Technology stack
 
